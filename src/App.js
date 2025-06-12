@@ -1,25 +1,521 @@
-import logo from './logo.svg';
+import React, { useState, useEffect, useRef } from 'react';
+import { Mic, MicOff, Send, Users, Wifi, WifiOff } from 'lucide-react';
 import './App.css';
 
-function App() {
+const App = () => {
+  const [currentPage, setCurrentPage] = useState('login');
+  const [userName, setUserName] = useState('');
+  const [messages, setMessages] = useState([]);
+  const [isRecording, setIsRecording] = useState(null);
+  const [isTranscribing, setIsTranscribing] = useState(false);
+  const [recognition, setRecognition] = useState(null);
+  const [socket, setSocket] = useState(null);
+  const [isConnected, setIsConnected] = useState(false);
+  const [onlineUsers, setOnlineUsers] = useState([]);
+  const chatboxRef = useRef(null);
+
+  // Initialize speech recognition
+  useEffect(() => {
+    if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      const recognitionInstance = new SpeechRecognition();
+      
+      recognitionInstance.continuous = false;
+      recognitionInstance.interimResults = false;
+      recognitionInstance.lang = 'en-US';
+      
+      setRecognition(recognitionInstance);
+    } else {
+      console.warn('Speech recognition not supported in this browser');
+    }
+  }, []);
+
+  // Initialize WebSocket connection when user joins chat
+  useEffect(() => {
+    if (currentPage === 'chat' && userName && !socket) {
+      initWebSocket();
+    }
+
+    return () => {
+      if (socket) {
+        socket.close();
+      }
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentPage, userName]);
+
+  // Auto-scroll chatbox to bottom when new messages arrive
+  useEffect(() => {
+    if (chatboxRef.current) {
+      chatboxRef.current.scrollTop = chatboxRef.current.scrollHeight;
+    }
+  }, [messages]);
+
+  const getWebSocketURL = () => {
+    // Check if we're running locally or on Cloudflare
+    const host = window.location.hostname;
+    
+    if (host === 'muse.momochi.me') {
+      // Production - use secure WebSocket subdomain via HTTPS
+      return 'wss://muse-ws.momochi.me';
+    } else if (host === 'localhost' || host === '127.0.0.1') {
+      // Local development
+      return 'ws://localhost:8080';
+    } else {
+      // Local network (IP address)
+      return `ws://${host}:8080`;
+    }
+  };
+
+  const initWebSocket = () => {
+    const wsURL = getWebSocketURL();
+    console.log('Connecting to WebSocket:', wsURL);
+    
+    const ws = new WebSocket(wsURL);
+
+    ws.onopen = () => {
+      console.log('Connected to WebSocket server');
+      setIsConnected(true);
+      
+      // Send user join message
+      ws.send(JSON.stringify({
+        type: 'user_join',
+        user: userName,
+        timestamp: new Date().toISOString()
+      }));
+    };
+
+    ws.onmessage = (event) => {
+      try {
+        const data = JSON.parse(event.data);
+        console.log('Received WebSocket message:', data);
+
+        switch (data.type) {
+          case 'message':
+            // Add new message from other users
+            setMessages(prev => [...prev, data.message]);
+            break;
+          
+          case 'user_list':
+            // Update online users list
+            setOnlineUsers(data.users);
+            break;
+          
+          case 'user_joined':
+            // Show user joined notification
+            const joinMessage = {
+              id: `join_${Date.now()}`,
+              user: 'System',
+              text: `${data.user} joined the discussion`,
+              isSystemMessage: true,
+              timestamp: new Date(data.timestamp).toLocaleTimeString()
+            };
+            setMessages(prev => [...prev, joinMessage]);
+            break;
+          
+          case 'user_left':
+            // Show user left notification
+            const leftMessage = {
+              id: `left_${Date.now()}`,
+              user: 'System',
+              text: `${data.user} left the discussion`,
+              isSystemMessage: true,
+              timestamp: new Date(data.timestamp).toLocaleTimeString()
+            };
+            setMessages(prev => [...prev, leftMessage]);
+            break;
+
+          default:
+            console.log('Unknown message type:', data.type);
+        }
+      } catch (error) {
+        console.error('Error parsing WebSocket message:', error);
+      }
+    };
+
+    ws.onclose = () => {
+      console.log('WebSocket connection closed');
+      setIsConnected(false);
+      setSocket(null);
+      
+      // Try to reconnect after 3 seconds
+      setTimeout(() => {
+        if (currentPage === 'chat') {
+          console.log('Attempting to reconnect...');
+          initWebSocket();
+        }
+      }, 3000);
+    };
+
+    ws.onerror = (error) => {
+      console.error('WebSocket error:', error);
+      setIsConnected(false);
+    };
+
+    setSocket(ws);
+  };
+
+  const handleLogin = (e) => {
+    if (e) e.preventDefault();
+    if (userName.trim()) {
+      setCurrentPage('chat');
+    }
+  };
+
+  const startRecording = async (buttonType) => {
+    if (!recognition) {
+      alert('Speech recognition is not supported in your browser. Please try Chrome or Edge.');
+      return;
+    }
+
+    try {
+      setIsRecording(buttonType);
+      setIsTranscribing(false);
+
+      recognition.onresult = (event) => {
+        const transcript = event.results[0][0].transcript;
+        processTranscribedText(transcript, buttonType);
+      };
+
+      recognition.onerror = (event) => {
+        console.error('Speech recognition error:', event.error);
+        setIsRecording(null);
+        setIsTranscribing(false);
+        
+        let errorMessage = 'Speech recognition error. ';
+        switch(event.error) {
+          case 'no-speech':
+            errorMessage += 'No speech was detected. Please try again.';
+            break;
+          case 'audio-capture':
+            errorMessage += 'No microphone was found. Please check your microphone settings.';
+            break;
+          case 'not-allowed':
+            errorMessage += 'Microphone permission was denied. Please allow microphone access.';
+            break;
+          case 'network':
+            errorMessage += 'Network error occurred. Please check your internet connection.';
+            break;
+          default:
+            errorMessage += 'Please try again.';
+        }
+        alert(errorMessage);
+      };
+
+      recognition.onstart = () => {
+        console.log('Speech recognition started');
+      };
+
+      recognition.onend = () => {
+        console.log('Speech recognition ended');
+        setIsRecording(null);
+        setIsTranscribing(false);
+      };
+
+      recognition.start();
+    } catch (error) {
+      console.error('Error starting speech recognition:', error);
+      alert('Error starting speech recognition. Please ensure you have granted microphone permission.');
+      setIsRecording(null);
+      setIsTranscribing(false);
+    }
+  };
+
+  const stopRecording = () => {
+    if (recognition && isRecording) {
+      setIsTranscribing(true);
+      recognition.stop();
+    }
+  };
+
+  const processTranscribedText = async (transcribedText, buttonType) => {
+    setIsTranscribing(true);
+    
+    try {
+      const backendResponse = await sendToBackend(transcribedText, buttonType);
+      
+      const newMessage = {
+        id: Date.now(),
+        user: userName,
+        text: transcribedText,
+        response: backendResponse,
+        timestamp: new Date().toLocaleTimeString(),
+        buttonType: buttonType
+      };
+      
+      setMessages(prev => [...prev, newMessage]);
+      
+      if (socket && isConnected) {
+        socket.send(JSON.stringify({
+          type: 'message',
+          message: newMessage
+        }));
+      }
+      
+    } catch (error) {
+      console.error('Error in processTranscribedText:', error);
+    } finally {
+      setIsTranscribing(false);
+    }
+  };
+
+  const sendToBackend = async (transcribedText, buttonType) => {
+    try {
+      const host = window.location.hostname;
+      let apiUrl;
+      
+      if (host === 'muse.momochi.me') {
+        apiUrl = 'https://muse-api.momochi.me/process-speech';
+      } else if (host === 'localhost' || host === '127.0.0.1') {
+        apiUrl = 'http://localhost:5001/process-speech';
+      } else {
+        apiUrl = `http://${host}:5001/process-speech`;
+      }
+      
+      const response = await fetch(apiUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          text: transcribedText,
+          buttonType: buttonType,
+          environment: 'general conversation'
+        })
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(`API request failed: ${response.status} - ${errorText}`);
+      }
+
+      const data = await response.json();
+      
+      if (data.success) {
+        return data.processed_response;
+      } else {
+        throw new Error(data.error || 'API processing failed');
+      }
+      
+    } catch (error) {
+      console.error('Backend API error:', error);
+      
+      const fallbackResponses = {
+        'A': `ESL Rephrasing (API Unreachable): Cannot connect to AI server. Your message "${transcribedText}" was received but couldn't be processed.`,
+        'B': `Speech Simplification (API Unreachable): Cannot reach the AI server. Your message "${transcribedText}" needs the AI service.`,
+        'C': `Cross-Cultural Communication (API Unreachable): Cannot connect to AI processing. Your message "${transcribedText}" would be analyzed if the API was reachable.`
+      };
+      
+      return fallbackResponses[buttonType] || 'Service temporarily unavailable. Please try again later.';
+    }
+  };
+
+  const handleButtonClick = (buttonType) => {
+    if (isRecording === buttonType) {
+      stopRecording();
+    } else if (!isRecording && !isTranscribing) {
+      startRecording(buttonType);
+    }
+  };
+
+  const getButtonClass = (buttonType) => {
+    let baseClass = 'control-button';
+    
+    if (isRecording === buttonType) {
+      return `${baseClass} recording-button`;
+    }
+    
+    return `${baseClass} button-${buttonType.toLowerCase()}`;
+  };
+
+  const getRecordingStatus = () => {
+    if (isRecording) {
+      return `Recording for Button ${isRecording}... Click the button again to stop.`;
+    }
+    if (isTranscribing) {
+      return 'Processing your speech... Please wait.';
+    }
+    return '';
+  };
+
+  if (currentPage === 'login') {
+    return (
+      <div className="login-container">
+        <div className="login-card">
+          <div className="login-header">
+            <Users className="login-icon" />
+            <h1 className="login-title">MUSE Discussion Room</h1>
+            <p className="login-subtitle">Enter your name to join the conversation</p>
+          </div>
+          
+          <div>
+            <div className="form-group">
+              <label htmlFor="userName" className="form-label">
+                Your Name
+              </label>
+              <input
+                type="text"
+                id="userName"
+                value={userName}
+                onChange={(e) => setUserName(e.target.value)}
+                className="form-input"
+                placeholder="Enter your name..."
+                onKeyPress={(e) => e.key === 'Enter' && handleLogin(e)}
+              />
+            </div>
+            
+            <button
+              onClick={handleLogin}
+              className="login-button"
+            >
+              Join the Discussion
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="App">
-      <header className="App-header">
-        <img src={logo} className="App-logo" alt="logo" />
-        <p>
-          Edit <code>src/App.js</code> and save to reload.
-        </p>
-        <a
-          className="App-link"
-          href="https://reactjs.org"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Learn React
-        </a>
-      </header>
+    <div className="chat-container">
+      {/* Header */}
+      <div className="chat-header">
+        <div className="header-content">
+          <h1 className="header-title">MUSE Discussion Room</h1>
+          <div className="header-info">
+            <div className="connection-status">
+              {isConnected ? (
+                <div className="connected">
+                  <Wifi className="icon-sm" />
+                  <span>Connected</span>
+                </div>
+              ) : (
+                <div className="disconnected">
+                  <WifiOff className="icon-sm" />
+                  <span>Connecting...</span>
+                </div>
+              )}
+            </div>
+            <div className="user-info">
+              <Users className="icon-sm" />
+              <span>Welcome, {userName}</span>
+              {onlineUsers.length > 0 && (
+                <span className="user-count">({onlineUsers.length} online)</span>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Chat Container */}
+      <div className="chat-main">
+        {/* Chatbox */}
+        <div ref={chatboxRef} className="chatbox">
+          {messages.length === 0 ? (
+            <div className="empty-chat">
+              <div>
+                <Send className="empty-icon" />
+                <p>Start the discussion by recording a message!</p>
+                <p style={{fontSize: '0.875rem', marginTop: '0.5rem', opacity: 0.7}}>
+                  Note: Speech recognition works best in Chrome and Edge browsers
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="messages-container">
+              {messages.map((message) => (
+                <div key={message.id} className={`message ${message.isSystemMessage ? 'system-message' : ''} ${message.user === userName ? 'own-message' : 'other-message'}`}>
+                  {message.isSystemMessage ? (
+                    <div className="system-message-content">
+                      <span className="system-text">{message.text}</span>
+                      <span className="message-timestamp">{message.timestamp}</span>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="message-header">
+                        <span className="message-user">{message.user}</span>
+                        {message.buttonType && (
+                          <span className={`button-badge button-badge-${message.buttonType.toLowerCase()}`}>
+                            Button {message.buttonType}
+                          </span>
+                        )}
+                        <span className="message-timestamp">{message.timestamp}</span>
+                      </div>
+                      
+                      {/* User's transcribed speech */}
+                      <div className="user-message">
+                        <p className="message-label">{message.user === userName ? 'You said:' : `${message.user} said:`}</p>
+                        <p className="message-text">"{message.text}"</p>
+                      </div>
+                      
+                      {/* Backend response */}
+                      {message.response && (
+                        <div className="message-response">
+                          <p className="response-label">MUSE Response:</p>
+                          <p className="response-text">{message.response}</p>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Fixed Bottom Controls */}
+      <div className="bottom-controls">
+        <div className="bottom-content">
+          {/* Recording/Processing Status */}
+          {(isRecording || isTranscribing) && (
+            <div className={`recording-status ${isTranscribing ? 'processing-status' : ''}`}>
+              <div className={`recording-dot ${isTranscribing ? 'processing-dot' : ''}`}></div>
+              <span className="recording-text">
+                {getRecordingStatus()}
+              </span>
+            </div>
+          )}
+
+          {/* Control Buttons */}
+          <div className="button-container">
+            <button
+              onClick={() => handleButtonClick('A')}
+              className={getButtonClass('A')}
+              disabled={(isRecording && isRecording !== 'A') || isTranscribing || !isConnected}
+            >
+              {isRecording === 'A' ? <MicOff className="icon-sm" /> : <Mic className="icon-sm" />}
+              Button A
+            </button>
+            
+            <button
+              onClick={() => handleButtonClick('B')}
+              className={getButtonClass('B')}
+              disabled={(isRecording && isRecording !== 'B') || isTranscribing || !isConnected}
+            >
+              {isRecording === 'B' ? <MicOff className="icon-sm" /> : <Mic className="icon-sm" />}
+              Button B
+            </button>
+            
+            <button
+              onClick={() => handleButtonClick('C')}
+              className={getButtonClass('C')}
+              disabled={(isRecording && isRecording !== 'C') || isTranscribing || !isConnected}
+            >
+              {isRecording === 'C' ? <MicOff className="icon-sm" /> : <Mic className="icon-sm" />}
+              Button C
+            </button>
+          </div>
+
+          {/* Instructions */}
+          <div className="instructions">
+            <p>Click a button to start recording. Speak clearly and click the same button to stop.</p>
+          
+          </div>
+        </div>
+      </div>
     </div>
   );
-}
+};
 
 export default App;
