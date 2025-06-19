@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Mic, MicOff, Send, Users, Wifi, WifiOff } from 'lucide-react';
+import ReactMarkdown from 'react-markdown';
 import './App.css';
 
 const App = () => {
@@ -595,11 +596,13 @@ const App = () => {
                       {message.response && (
                         <div className="message-response">
                           <p className="response-label">MUSE Response:</p>
-                          <p className="response-text">
-                            {typeof message.response === 'object' 
-                              ? message.response.processed_response 
-                              : message.response}
-                          </p>
+                          <div className="response-text markdown-body">
+  <ReactMarkdown>
+    {typeof message.response === 'object' 
+      ? message.response.processed_response 
+      : message.response}
+  </ReactMarkdown>
+</div>
                         </div>
                       )}
                     </>
