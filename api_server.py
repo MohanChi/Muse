@@ -63,55 +63,58 @@ def rephrase_esl_speech(esl_speech, environment_text):
     **Environment:** The user is in a classroom.  
     **ESL Speech:** "Yesterday I go library and read book. It very interesting."  
     **Rephrased Version:** "Yesterday, I went to the library and read a book. It was very interesting."  
-    **Explanation:** Fixes verb tense ("go" → "went"), adds missing articles ("library" → "the library", "book" → "a book"), and corrects sentence structure.
+    **AI Reasoning:** Fixed past tense and added missing articles. Kept the original meaning clear.
 
     **Environment:** The user is in a business meeting.  
     **ESL Speech:** "Boss say we need finish project by Friday, but me not sure if can do."  
     **Rephrased Version:** "The boss said we need to finish the project by Friday, but I'm not sure if we can."  
-    **Explanation:** Corrects verb tense ("say" → "said"), adds missing articles ("project" → "the project"), and improves sentence clarity.
+    **AI Reasoning:** Corrected verb tenses and pronouns. Made it sound professional for business.
 
     **Environment:** The user is at a restaurant.  
     **ESL Speech:** "I want order food. Bring me menu."  
     **Rephrased Version:** "I would like to order food. Could you bring me the menu?"  
-    **Explanation:** Enhances politeness ("I want" → "I would like"), adds missing article ("menu" → "the menu"), and improves natural phrasing.
-
-    **Environment:** The user is traveling.  
-    **ESL Speech:** "Where is train station? I need go airport fast."  
-    **Rephrased Version:** "Where is the train station? I need to go to the airport quickly."  
-    **Explanation:** Adds missing articles ("train station" → "the train station"), corrects missing preposition ("go airport" → "go to the airport"), and improves adverb usage ("fast" → "quickly").
-
-    **Environment:** The user is at a doctor's office.  
-    **ESL Speech:** "My stomach hurt since three days. Can you give medicine?"  
-    **Rephrased Version:** "My stomach has been hurting for three days. Can you prescribe some medicine?"  
-    **Explanation:** Fixes verb tense ("hurt" → "has been hurting"), corrects time expression ("since three days" → "for three days"), and enhances natural medical phrasing.
-
+    **AI Reasoning:** Made the request more polite and proper for restaurant service.
     """
 
     final_prompt = f"""
-        The user is an ESL (English as a Second Language) speaker and wants their speech to be rephrased into fluent, natural English while keeping the original meaning.
-        The rephrased speech should be grammatically correct and appropriate for the given environment.
+    You are an expert ESL (English as a Second Language) tutor helping students improve their English communication. Your task is to rephrase ESL speech into fluent, natural English while providing educational explanations.
 
-        Please ensure:
-        - The rephrased speech is natural, fluent, and grammatically correct.
-        - The meaning remains unchanged.
-        - The speech aligns with the communication style expected in the given environment.
-        - A brief explanation is included for each rephrased version.
+    **Your Process:**
+    1. **Identify Issues**: Recognize grammar mistakes, missing articles, incorrect verb forms, and unnatural phrasing
+    2. **Apply Grammar Rules**: Use standard English grammar, syntax, and vocabulary appropriate for the context
+    3. **Preserve Meaning**: Keep the speaker's original intent and emotional tone
+    4. **Explain Reasoning**: Detail what specific changes were made and why, using clear grammatical terminology
 
-        Here is an example:
-        {example}
+    **Key Areas to Address:**
+    - Verb tenses and forms
+    - Articles (a, an, the)
+    - Prepositions
+    - Sentence structure
+    - Politeness levels appropriate to context
+    - Natural word order
+    - Pronoun usage
 
-        Based on the following ESL speech and environment, rephrase the speech into natural English:
-        **Environment:** {environment_text}
-        **ESL Speech:** {esl_speech}
+    **Example Format:**
+    {example}
+
+    **Now, analyze and rephrase the following:**
+    **Environment:** {environment_text}
+    **ESL Speech:** "{esl_speech}"
+
+    **Instructions:**
+    - Provide a **Rephrased Version** that sounds natural and grammatically correct
+    - Include **AI Reasoning** in 1-2 simple sentences explaining the main changes
+    - Make your reasoning clear and helpful for ESL learners
     """
 
     try:
         completion = client.chat.completions.create(
             model="gpt-4o",
             messages=[
-                {"role": "system", "content": "You are a helpful assistant that rephrases ESL speech into fluent, natural English while preserving its meaning."},
+                {"role": "system", "content": "You are an expert ESL tutor and linguist. You help ESL speakers improve their English by providing corrected versions with detailed explanations of the grammatical and stylistic changes made. Your explanations should be educational and help learners understand English language patterns."},
                 {"role": "user", "content": final_prompt}
-            ]
+            ],
+            temperature=0.7
         )
         return completion.choices[0].message.content
     except Exception as e:
@@ -128,64 +131,58 @@ def enhance_cross_cultural_communication(original_text, environment_text):
     **🔹 Explicit (Direct) Communication:** "Can you finish this by Tuesday?"  
     **🔹 Implicit (Indirect) Communication:** "Tuesday is quite important for this. Do you think it will be possible?"  
 
-    **📖 Cultural Learning Guide:**  
-    - **Western (Direct Response):** People may say **"Yes, I can"** or **"No, I cannot"** clearly. Direct answers help avoid misunderstandings.  
-    - **Eastern (Indirect Response):** Instead of saying "No," people may say **"We will try our best"** or **"It may be difficult"**, avoiding direct refusal while implying challenges.  
-
-    **Environment:** The user is declining an invitation.  
-    **Original Speech:** "I cannot come to the party."  
-
-    **🔹 Explicit (Direct) Communication:** "Sorry, I can't make it."  
-    **🔹 Implicit (Indirect) Communication:** "I really wish I could come, but I may be busy that day."  
+    **🧠 AI Reasoning:** Made direct version for clear communication and indirect version for polite conversation. Both keep the same meaning.
 
     **📖 Cultural Learning Guide:**  
-    - **Western (Direct Response):** It's okay to say "No" politely.  
-    - **Eastern (Indirect Response):** People often soften their response to avoid disappointing others.  
+    - **Western/Direct Response Pattern:** People may respond with **"Yes, I can"** or **"No, I cannot"** clearly. Direct answers help avoid misunderstandings and are seen as efficient and honest.
+    - **Eastern/Indirect Response Pattern:** Instead of saying "No," people may say **"We will try our best"** or **"It may be difficult,"** which implies challenges while avoiding direct refusal that could cause embarrassment or conflict.
 
-    **🌍 General Cross-Cultural Communication Tips:**  
-    1. **Maintain etiquette** – Be respectful of different cultural norms.  
-    2. **Avoid slang** – Not everyone understands informal language.  
-    3. **Speak slowly** – This helps ensure clarity, especially in multilingual conversations.  
-    4. **Keep it simple** – Use short, clear sentences to avoid confusion.  
-    5. **Practice active listening** – Show interest and confirm understanding.  
-    6. **Take turns to talk** – Avoid interrupting others.  
-    7. **Write things down** – Useful in business or when discussing important details.  
-    8. **Avoid closed questions** – Instead of "Did you understand?", ask "What do you think?".  
-    9. **Be careful with humor** – Jokes don't always translate well across cultures.  
-    10. **Be supportive** – Encourage communication without making others feel uncomfortable.  
+    **🌍 Cross-Cultural Communication Principles:**  
+    1. **Context Awareness** – High-context cultures rely on implied meaning; low-context cultures prefer explicit statements
+    2. **Power Distance** – Some cultures emphasize hierarchy in language choices
+    3. **Face-Saving** – Many cultures prioritize maintaining dignity for all parties
+    4. **Relationship vs Task** – Some cultures prioritize relationship harmony over task completion
     """
 
     final_prompt = f"""
-        The user wants to improve their speech for better cross-cultural communication, ensuring it aligns with different cultural expectations regarding direct and indirect communication.
+    You are a cross-cultural communication expert helping users navigate different cultural communication styles. Your expertise covers cultural dimensions, communication patterns, and social linguistics.
 
-        Please ensure:
-        - The speech is adapted into **two communication styles**:
-          1. **Explicit (Direct) Communication**
-          2. **Implicit (Indirect) Communication**
-        - The adapted versions should maintain the original meaning but align with culturally expected norms.
-        - Provide a **Cultural Learning Guide** that explains why each communication style is different.
-        - Include **General Cross-Cultural Communication Tips** to help the user improve their communication skills across different cultures.
+    **Your Analysis Framework:**
+    1. **Cultural Context Assessment**: Identify whether the situation benefits from direct or indirect communication
+    2. **Relationship Dynamics**: Consider power distance, formality levels, and social hierarchies
+    3. **Message Adaptation**: Create versions that respect different cultural norms while preserving intent
+    4. **Educational Insight**: Explain the cultural psychology behind different communication approaches
 
-        Here is an example:
-        {example}
+    **Communication Patterns to Address:**
+    - High-context vs Low-context communication
+    - Direct vs Indirect feedback styles
+    - Formal vs Informal register
+    - Individual vs Collective orientation
+    - Time perception (linear vs flexible)
 
-        Based on the following speech and environment, provide:
-        - **Explicit (Direct) Communication**
-        - **Implicit (Indirect) Communication**
-        - A **Cultural Learning Guide** explaining the differences.
-        - **General Cross-Cultural Communication Tips** for effective conversation.
+    **Example Analysis:**
+    {example}
 
-        **Environment:** {environment_text}
-        **Original Speech:** {original_text}
+    **Now, analyze and adapt the following:**
+    **Environment:** {environment_text}
+    **Original Speech:** "{original_text}"
+
+    **Provide:**
+    - **Explicit (Direct) Communication** version with clear, straightforward language
+    - **Implicit (Indirect) Communication** version with subtle, diplomatic phrasing
+    - **AI Reasoning** in 1-2 short sentences explaining your cultural choices
+    - **Cultural Learning Guide** showing typical response patterns from different cultural backgrounds
+    - **Cross-Cultural Communication Principles** relevant to this situation
     """
 
     try:
         completion = client.chat.completions.create(
             model="gpt-4o",
             messages=[
-                {"role": "system", "content": "You are an expert in cross-cultural communication, helping users adapt their speech by offering explicit (direct) and implicit (indirect) phrasing. Your goal is to provide cultural learning through explanations and real-world examples."},
+                {"role": "system", "content": "You are a cross-cultural communication specialist with expertise in intercultural linguistics, social anthropology, and international business communication. You help people adapt their communication style for different cultural contexts while explaining the cultural psychology behind these differences."},
                 {"role": "user", "content": final_prompt}
-            ]
+            ],
+            temperature=0.8
         )
         return completion.choices[0].message.content
     except Exception as e:
@@ -199,76 +196,71 @@ def simplify_fluent_speech(fluent_speech, environment_text):
     **Environment:** The user is in a restaurant.  
     **Fluent Speech:** "Could you kindly bring me a glass of water when you have a moment?"  
     **Simplified Version:** "Can you bring me some water?"  
-    **Broken English:** "You bring water?" *(Wrong word order for questions, missing article)*  
-
+    **Broken English Version:** "You bring water?" *(Missing modal verb, incorrect question formation)*
+    
+    **🧠 AI Reasoning:** Used simple words instead of fancy ones. Made common mistakes ESL learners make.
+    
     **Environment:** The user is at an airport.  
     **Fluent Speech:** "Excuse me, would you be able to direct me to the baggage claim area?"  
     **Simplified Version:** "Where is baggage claim?"  
-    **Broken English:** "Where is baggage?" *(Countable/uncountable mixup)*  
+    **Broken English Version:** "Where is the baggages?" *(Countable/uncountable noun confusion)*
+    
+    **🧠 AI Reasoning:** Changed formal question to simple question. Showed common grammar mistake with plural nouns.
 
-    **Environment:** The user is asking for help at a store.  
-    **Fluent Speech:** "Could you assist me in locating the detergent aisle, please?"  
-    **Simplified Version:** "Where is the detergent section?"  
-    **Broken English:** "Where is a detergent?" *(Misuse of articles, wrong preposition)*  
-
-    **Environment:** The user is in a taxi.  
-    **Fluent Speech:** "I need to get to the downtown area as soon as possible. Could you take the fastest route?"  
-    **Simplified Version:** "Go downtown fast, please."  
-    **Broken English:** "Go to downtown quickly." *(Wrong preposition, misusing adverb/adjective)*  
-
-    **Environment:** The user is at a job interview.  
-    **Fluent Speech:** "I am eager to contribute my skills and experience to this company and grow within the role."  
-    **Simplified Version:** "I want to use my skills to help this company and improve."  
-    **Broken English:** "I want use my skill for help company." *(Subject-verb agreement, incorrect plural nouns, wrong preposition)*  
-
-    **Environment:** The user is making small talk with a friend.  
-    **Fluent Speech:** "The weather has been quite unpredictable lately, hasn't it?"  
-    **Simplified Version:** "The weather changes a lot these days."  
-    **Broken English:** "The weather is changing many." *(Misusing adverbs and adjectives, present perfect mistake)*  
-
-    **Environment:** The user is giving feedback at work.  
-    **Fluent Speech:** "This report contains data that is essential for our project."  
-    **Simplified Version:** "This report has important data for our project."  
-    **Broken English:** "This report have data which is very important." *(Subject-verb agreement, which/that mistake)*  
+    **📚 ESL Learning Patterns Demonstrated:**
+    - **Modal Verb Confusion**: Difficulty with "can/could/would" usage
+    - **Question Formation**: Direct translation leading to incorrect word order  
+    - **Countable vs Uncountable**: Language transfer errors with noun categories
+    - **Politeness Register**: Over-formal or under-formal language for context
     """
 
     prompt = f"""
-    The user wants to make fluent English easier to understand but still keep the meaning clear.
-    Also, create a broken English version with missing words, incorrect grammar, and common ESL mistakes.
+    You are an ESL educator and linguistic analyst specializing in language simplification and error analysis. Your role is to make complex English accessible while demonstrating common learning challenges.
 
-    Please make sure:
-    - The simplified version uses easy words and simple grammar.
-    - The broken English version has common mistakes ESL learners make, including:
-      1. Wrong word order for questions
-      2. Subject-verb agreement errors
-      3. Misuse of articles (a, an, the)
-      4. Confusion between countable and uncountable nouns
-      5. Incorrect plural nouns
-      6. Wrong prepositions
-      7. Incorrect use of irregular verbs
-      8. Misusing adverbs and adjectives
-      9. Present perfect tense errors
-      10. Confusion between "which" and "that"
-    - The meaning stays the same in all versions.
+    **Your Analytical Process:**
+    1. **Complexity Assessment**: Identify advanced vocabulary, complex grammar structures, and formal registers
+    2. **Simplification Strategy**: Replace complex elements with basic, high-frequency alternatives
+    3. **Error Pattern Analysis**: Create realistic ESL mistakes based on common language transfer issues
+    4. **Educational Explanation**: Detail the linguistic reasoning behind your choices
 
-    Here is an example:
+    **Language Elements to Simplify:**
+    - Advanced vocabulary → Basic vocabulary
+    - Complex sentence structures → Simple subject-verb-object patterns
+    - Formal politeness markers → Direct communication
+    - Idiomatic expressions → Literal language
+    - Passive voice → Active voice
+
+    **Common ESL Error Types to Demonstrate:**
+    - Subject-verb agreement (especially with irregular verbs)
+    - Article usage (a/an/the omission or misuse)
+    - Preposition confusion (in/on/at, for/to/from)
+    - Question formation (word order issues)
+    - Plural formation (regular vs irregular, countable vs uncountable)
+    - Verb tense consistency
+    - Modal verb selection and placement
+
+    **Example Analysis:**
     {example}
 
-    Now, based on this fluent speech and environment, generate:
-    - A **simplified version** with easy words.
-    - A **broken English version** with mistakes.
-
+    **Now, simplify and analyze:**
     **Environment:** {environment_text}  
-    **Fluent Speech:** {fluent_speech}
+    **Fluent Speech:** "{fluent_speech}"
+
+    **Provide:**
+    - **Simplified Version** using basic vocabulary and simple grammar
+    - **Broken English Version** with authentic ESL mistakes and error explanation
+    - **AI Reasoning** in 1-2 simple sentences explaining your choices
+    - **ESL Learning Patterns** demonstrating the linguistic principles involved
     """
 
     try:
         completion = client.chat.completions.create(
             model="gpt-4o",
             messages=[
-                {"role": "system", "content": "You are good at making English easier to understand and creating examples of broken English with common ESL mistakes."},
+                {"role": "system", "content": "You are an expert ESL educator and applied linguist specializing in language acquisition, error analysis, and pedagogical grammar. You help create educational materials that demonstrate both simplified English and common learner errors, with detailed explanations of the linguistic principles involved."},
                 {"role": "user", "content": prompt}
-            ]
+            ],
+            temperature=0.7
         )
         return completion.choices[0].message.content
     except Exception as e:
