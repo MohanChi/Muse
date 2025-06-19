@@ -17,6 +17,46 @@ if not api_key:
 
 client = OpenAI(api_key=api_key)
 
+def add_punctuation_to_speech(raw_speech):
+    """
+    Add proper punctuation to raw speech transcription using GPT
+    """
+    prompt = f"""
+    Please add proper punctuation to the following speech transcription. 
+    Keep the exact same words and word order, only add punctuation marks like periods, commas, question marks, exclamation points, etc.
+    Make it natural and readable while preserving the original meaning and style.
+    
+    Do not change any words, do not rephrase, do not correct grammar - only add punctuation.
+    
+    Raw speech: "{raw_speech}"
+    
+    Return only the punctuated version without any additional text or explanations.
+    """
+
+    try:
+        completion = client.chat.completions.create(
+            model="gpt-4o",
+            messages=[
+                {"role": "system", "content": "You are a punctuation expert. Add proper punctuation to speech transcriptions without changing any words or grammar. Only add punctuation marks."},
+                {"role": "user", "content": prompt}
+            ],
+            max_tokens=500,
+            temperature=0.1  # Low temperature for consistent punctuation
+        )
+        
+        punctuated_text = completion.choices[0].message.content.strip()
+        
+        # Remove any quotes that might be added by the AI
+        if punctuated_text.startswith('"') and punctuated_text.endswith('"'):
+            punctuated_text = punctuated_text[1:-1]
+        
+        return punctuated_text
+        
+    except Exception as e:
+        print(f"OpenAI API error in add_punctuation_to_speech: {e}")
+        # If punctuation fails, return original text
+        return raw_speech
+
 def rephrase_esl_speech(esl_speech, environment_text):
     example = f"""
     Example:
@@ -267,30 +307,35 @@ def process_speech():
             print("No JSON data provided")
             return jsonify({"error": "No JSON data provided"}), 400
         
-        transcribed_text = data.get('text', '')
+        raw_transcribed_text = data.get('text', '')
         button_type = data.get('buttonType', 'A')
         environment_text = data.get('environment', 'general conversation')
         
-        print(f"Processing: Button {button_type}, Text: '{transcribed_text}', Environment: '{environment_text}'")
+        print(f"Processing: Button {button_type}, Raw Text: '{raw_transcribed_text}', Environment: '{environment_text}'")
         
-        if not transcribed_text:
+        if not raw_transcribed_text:
             print("No text provided")
             return jsonify({"error": "No text provided"}), 400
         
-        # Process based on button type
+        # STEP 1: Add proper punctuation to raw speech
+        print("Step 1: Adding punctuation to raw speech...")
+        punctuated_text = add_punctuation_to_speech(raw_transcribed_text)
+        print(f"Punctuated text: '{punctuated_text}'")
+        
+        # STEP 2: Process with the appropriate treatment using punctuated text
         if button_type == 'A':
-            print("Processing ESL Speech Rephrasing with OpenAI...")
-            response = rephrase_esl_speech(transcribed_text, environment_text)
+            print("Step 2: Processing ESL Speech Rephrasing with OpenAI...")
+            response = rephrase_esl_speech(punctuated_text, environment_text)
             response_type = "ESL Rephrasing"
             
         elif button_type == 'B':
-            print("Processing Speech Simplification with OpenAI...")
-            response = simplify_fluent_speech(transcribed_text, environment_text)
+            print("Step 2: Processing Speech Simplification with OpenAI...")
+            response = simplify_fluent_speech(punctuated_text, environment_text)
             response_type = "Speech Simplification"
             
         elif button_type == 'C':
-            print("Processing Cross-Cultural Communication with OpenAI...")
-            response = enhance_cross_cultural_communication(transcribed_text, environment_text)
+            print("Step 2: Processing Cross-Cultural Communication with OpenAI...")
+            response = enhance_cross_cultural_communication(punctuated_text, environment_text)
             response_type = "Cross-Cultural Communication"
             
         else:
@@ -302,12 +347,17 @@ def process_speech():
         
         return jsonify({
             "success": True,
-            "original_text": transcribed_text,
+            "original_raw_text": raw_transcribed_text,
+            "punctuated_text": punctuated_text,
             "button_type": button_type,
             "response_type": response_type,
             "processed_response": response,
             "environment": environment_text,
-            "powered_by": "OpenAI GPT-4o"
+            "powered_by": "OpenAI GPT-4o",
+            "processing_steps": [
+                "1. Added punctuation to raw speech",
+                f"2. Applied {response_type} treatment"
+            ]
         })
         
     except Exception as e:
@@ -321,52 +371,90 @@ def test_buttons():
     """Test endpoint to see what each button does"""
     try:
         data = request.get_json()
-        test_text = data.get('text', 'I go store yesterday and buy some food.')
+        raw_test_text = data.get('text', 'I go store yesterday and buy some food')
         environment = data.get('environment', 'casual conversation')
         
-        print(f"🧪 Testing all buttons with text: '{test_text}'")
+        print(f"🧪 Testing all buttons with raw text: '{raw_test_text}'")
         
-        # Test all three functions
+        # Step 1: Add punctuation
+        punctuated_text = add_punctuation_to_speech(raw_test_text)
+        print(f"Punctuated text: '{punctuated_text}'")
+        
+        # Test all three functions with punctuated text
         results = {
+            'punctuation_step': {
+                'raw_text': raw_test_text,
+                'punctuated_text': punctuated_text,
+                'description': 'First step: Added proper punctuation to raw speech'
+            },
             'A': {
                 'name': 'ESL Rephrasing',
                 'description': 'Fixes grammar and makes speech more natural',
-                'result': rephrase_esl_speech(test_text, environment)
+                'result': rephrase_esl_speech(punctuated_text, environment)
             },
             'B': {
                 'name': 'Speech Simplification',
                 'description': 'Simplifies complex speech and shows common mistakes',
-                'result': simplify_fluent_speech(test_text, environment)
+                'result': simplify_fluent_speech(punctuated_text, environment)
             },
             'C': {
                 'name': 'Cross-Cultural Communication',
                 'description': 'Provides direct and indirect communication styles',
-                'result': enhance_cross_cultural_communication(test_text, environment)
+                'result': enhance_cross_cultural_communication(punctuated_text, environment)
             }
         }
         
         return jsonify({
             "success": True,
-            "test_text": test_text,
+            "raw_test_text": raw_test_text,
+            "punctuated_test_text": punctuated_text,
             "environment": environment,
             "results": results,
-            "powered_by": "OpenAI GPT-4o"
+            "powered_by": "OpenAI GPT-4o",
+            "note": "All treatments now use punctuated text as input"
         })
         
     except Exception as e:
         return jsonify({"error": f"Test failed: {str(e)}"}), 500
 
+@app.route('/punctuation-only', methods=['POST'])
+def punctuation_only():
+    """Test endpoint for punctuation correction only"""
+    try:
+        data = request.get_json()
+        raw_text = data.get('text', '')
+        
+        if not raw_text:
+            return jsonify({"error": "No text provided"}), 400
+        
+        print(f"Testing punctuation for: '{raw_text}'")
+        punctuated_text = add_punctuation_to_speech(raw_text)
+        
+        return jsonify({
+            "success": True,
+            "raw_text": raw_text,
+            "punctuated_text": punctuated_text,
+            "powered_by": "OpenAI GPT-4o"
+        })
+        
+    except Exception as e:
+        return jsonify({"error": f"Punctuation test failed: {str(e)}"}), 500
+
 if __name__ == '__main__':
-    print("   Starting MUSE API Server with OpenAI...")
+    print("🚀 Starting Enhanced MUSE API Server with OpenAI...")
     print("   Available endpoints:")
     print("   GET  /health - Health check")
-    print("   POST /process-speech - Process transcribed speech")
+    print("   POST /process-speech - Process transcribed speech (with punctuation correction)")
     print("   POST /test-buttons - Test all button functions")
-    print("\n🔧 Button Functions:")
+    print("   POST /punctuation-only - Test punctuation correction only")
+    print("\n🔧 Processing Flow:")
+    print("   Step 1: Raw Speech → GPT Punctuation Correction")
+    print("   Step 2: Punctuated Text → Treatment (A/B/C)")
+    print("\n📝 Button Functions:")
     print("   A - ESL Speech Rephrasing")
     print("   B - Speech Simplification")
     print("   C - Cross-Cultural Communication")
-    print(f"\n Powered by OpenAI GPT-4o")
-    print(f"  Server running on: http://localhost:5001")
+    print(f"\n⚡ Powered by OpenAI GPT-4o")
+    print(f"🌐 Server running on: http://localhost:5001")
     
     app.run(host='0.0.0.0', port=5001, debug=True)

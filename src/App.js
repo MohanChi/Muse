@@ -12,6 +12,9 @@ const App = () => {
   const [socket, setSocket] = useState(null);
   const [isConnected, setIsConnected] = useState(false);
   const [onlineUsers, setOnlineUsers] = useState([]);
+  const [recordedTranscript, setRecordedTranscript] = useState(''); // Store transcript until user stops
+  const [shouldKeepRecording, setShouldKeepRecording] = useState(false); // Flag to control continuous recording
+  const [recognitionRestartCount, setRecognitionRestartCount] = useState(0); // Track restarts
   const chatboxRef = useRef(null);
 
   // Initialize speech recognition
@@ -20,8 +23,8 @@ const App = () => {
       const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
       const recognitionInstance = new SpeechRecognition();
       
-      recognitionInstance.continuous = false;
-      recognitionInstance.interimResults = false;
+      recognitionInstance.continuous = true; // Keep listening until manually stopped
+      recognitionInstance.interimResults = true; // Get interim results
       recognitionInstance.lang = 'en-US';
       
       setRecognition(recognitionInstance);
@@ -169,62 +172,149 @@ const App = () => {
     }
 
     try {
+      console.log('Starting recording for button:', buttonType);
       setIsRecording(buttonType);
       setIsTranscribing(false);
+      setRecordedTranscript(''); // Clear previous transcript
+      setShouldKeepRecording(true); // Set flag to keep recording
+      setRecognitionRestartCount(0); // Reset restart counter
 
       recognition.onresult = (event) => {
-        const transcript = event.results[0][0].transcript;
-        processTranscribedText(transcript, buttonType);
+        let currentSessionTranscript = '';
+        
+        // Only get the results from the current recognition session
+        // Start from the last result index to avoid duplicating previous results
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          if (event.results[i].isFinal) {
+            currentSessionTranscript += event.results[i][0].transcript;
+          }
+        }
+        
+        // console.log('Speech recognition result:', { 
+        //   currentSessionTranscript, 
+        //   resultIndex: event.resultIndex,
+        //   totalResults: event.results.length,
+        //   isFinal: event.results[event.results.length - 1]?.isFinal
+        // });
+        
+        // Only add new transcript if we have new final results
+        if (currentSessionTranscript.trim()) {
+          // console.log('Adding new transcript chunk:', currentSessionTranscript);
+          setRecordedTranscript(prev => {
+            const newTranscript = prev + ' ' + currentSessionTranscript.trim();
+            // console.log('Updated total transcript:', newTranscript);
+            return newTranscript.trim();
+          });
+        }
       };
 
       recognition.onerror = (event) => {
         console.error('Speech recognition error:', event.error);
+        console.error('Error details:', event);
         setIsRecording(null);
         setIsTranscribing(false);
+        setRecordedTranscript('');
+        setShouldKeepRecording(false);
+        setRecognitionRestartCount(0);
         
         let errorMessage = 'Speech recognition error. ';
         switch(event.error) {
           case 'no-speech':
-            errorMessage += 'No speech was detected. Please try again.';
+            errorMessage += 'No speech was detected. Please try again and speak more clearly.';
             break;
           case 'audio-capture':
             errorMessage += 'No microphone was found. Please check your microphone settings.';
             break;
           case 'not-allowed':
-            errorMessage += 'Microphone permission was denied. Please allow microphone access.';
+            errorMessage += 'Microphone permission was denied. Please allow microphone access and refresh the page.';
             break;
           case 'network':
             errorMessage += 'Network error occurred. Please check your internet connection.';
             break;
           default:
-            errorMessage += 'Please try again.';
+            errorMessage += `Error: ${event.error}. Please try again.`;
         }
         alert(errorMessage);
       };
 
       recognition.onstart = () => {
-        console.log('Speech recognition started');
+        console.log('Speech recognition started successfully');
       };
 
       recognition.onend = () => {
-        console.log('Speech recognition ended');
-        setIsRecording(null);
-        setIsTranscribing(false);
+        console.log('Speech recognition ended, shouldKeepRecording:', shouldKeepRecording, 'isRecording:', isRecording);
+        
+        // Only restart if we should keep recording and we're still in recording mode
+        // Also limit the number of restarts to prevent infinite loops
+        if (shouldKeepRecording && isRecording && recognitionRestartCount < 10) {
+          try {
+            console.log('Restarting speech recognition... (restart #' + (recognitionRestartCount + 1) + ')');
+            setRecognitionRestartCount(prev => prev + 1);
+            
+            // Small delay before restarting to avoid issues
+            setTimeout(() => {
+              if (shouldKeepRecording && isRecording) {
+                recognition.start();
+              }
+            }, 100);
+          } catch (error) {
+            console.log('Could not restart recognition:', error);
+            // If we can't restart, stop recording
+            setShouldKeepRecording(false);
+            setIsRecording(null);
+            setRecognitionRestartCount(0);
+          }
+        } else if (recognitionRestartCount >= 20) {
+          console.log('Maximum restart limit reached, stopping recording');
+          setShouldKeepRecording(false);
+          setIsRecording(null);
+          setRecognitionRestartCount(0);
+          alert('Recording session too long. Please try shorter recordings.');
+        }
       };
 
+      // Request microphone permission explicitly
+      console.log('Requesting microphone permission...');
+      await navigator.mediaDevices.getUserMedia({ audio: true });
+      console.log('Microphone permission granted');
+
+      console.log('Starting speech recognition...');
       recognition.start();
     } catch (error) {
       console.error('Error starting speech recognition:', error);
-      alert('Error starting speech recognition. Please ensure you have granted microphone permission.');
+      alert('Error starting speech recognition. Please ensure you have granted microphone permission and try again.');
       setIsRecording(null);
       setIsTranscribing(false);
+      setShouldKeepRecording(false);
+      setRecognitionRestartCount(0);
     }
   };
 
-  const stopRecording = () => {
+  const stopRecording = (buttonType) => {
     if (recognition && isRecording) {
-      setIsTranscribing(true);
-      recognition.stop();
+      setShouldKeepRecording(false); // Stop the continuous recording flag
+      setIsRecording(null);
+      
+      console.log('Stopping recording, current transcript:', recordedTranscript);
+      
+      // Stop the recognition
+      try {
+        recognition.stop();
+      } catch (error) {
+        console.log('Error stopping recognition:', error);
+      }
+      
+      // Process the recorded transcript after a short delay to ensure recognition has fully stopped
+      setTimeout(() => {
+        console.log('Processing transcript:', recordedTranscript.trim());
+        if (recordedTranscript.trim()) {
+          processTranscribedText(recordedTranscript.trim(), buttonType);
+        } else {
+          console.log('No speech detected - transcript is empty');
+          alert('No speech was detected. Please try again.');
+        }
+        setRecordedTranscript('');
+      }, 200);
     }
   };
 
@@ -234,14 +324,39 @@ const App = () => {
     try {
       const backendResponse = await sendToBackend(transcribedText, buttonType);
       
+      // Extract punctuated text from backend response if available
+      let displayText = transcribedText; // fallback to original
+      let punctuatedText = transcribedText; // fallback to original
+      let processedResponse = backendResponse;
+      
+      console.log('Backend response:', backendResponse); // Debug log
+      
+      if (backendResponse && typeof backendResponse === 'object') {
+        // Check if we have punctuated_text in the response
+        if (backendResponse.punctuated_text) {
+          punctuatedText = backendResponse.punctuated_text;
+          displayText = punctuatedText; // Use punctuated version for display
+          console.log('Using punctuated text:', punctuatedText); // Debug log
+        }
+        
+        // Extract the actual response text
+        if (backendResponse.processed_response) {
+          processedResponse = backendResponse.processed_response;
+        }
+      }
+      
       const newMessage = {
         id: Date.now(),
         user: userName,
-        text: transcribedText,
-        response: backendResponse,
+        text: displayText, // This will show the punctuated version
+        rawText: transcribedText, // Keep original for reference
+        punctuatedText: punctuatedText,
+        response: processedResponse,
         timestamp: new Date().toLocaleTimeString(),
         buttonType: buttonType
       };
+      
+      console.log('New message object:', newMessage); // Debug log
       
       setMessages(prev => [...prev, newMessage]);
       
@@ -254,6 +369,27 @@ const App = () => {
       
     } catch (error) {
       console.error('Error in processTranscribedText:', error);
+      
+      // Fallback message in case of error
+      const errorMessage = {
+        id: Date.now(),
+        user: userName,
+        text: transcribedText,
+        rawText: transcribedText,
+        punctuatedText: transcribedText,
+        response: 'Error processing speech. Please try again.',
+        timestamp: new Date().toLocaleTimeString(),
+        buttonType: buttonType
+      };
+      
+      setMessages(prev => [...prev, errorMessage]);
+      
+      if (socket && isConnected) {
+        socket.send(JSON.stringify({
+          type: 'message',
+          message: errorMessage
+        }));
+      }
     } finally {
       setIsTranscribing(false);
     }
@@ -271,6 +407,9 @@ const App = () => {
       } else {
         apiUrl = `http://${host}:5001/process-speech`;
       }
+      
+      console.log('Sending request to:', apiUrl); // Debug log
+      console.log('Request payload:', { text: transcribedText, buttonType, environment: 'general conversation' }); // Debug log
       
       const response = await fetch(apiUrl, {
         method: 'POST',
@@ -290,9 +429,11 @@ const App = () => {
       }
 
       const data = await response.json();
+      console.log('Raw API response:', data); // Debug log
       
       if (data.success) {
-        return data.processed_response;
+        // Return the full data object so we can access punctuated_text
+        return data;
       } else {
         throw new Error(data.error || 'API processing failed');
       }
@@ -312,8 +453,10 @@ const App = () => {
 
   const handleButtonClick = (buttonType) => {
     if (isRecording === buttonType) {
-      stopRecording();
+      // User clicked the same button - stop recording
+      stopRecording(buttonType);
     } else if (!isRecording && !isTranscribing) {
+      // Start recording
       startRecording(buttonType);
     }
   };
@@ -452,7 +595,11 @@ const App = () => {
                       {message.response && (
                         <div className="message-response">
                           <p className="response-label">MUSE Response:</p>
-                          <p className="response-text">{message.response}</p>
+                          <p className="response-text">
+                            {typeof message.response === 'object' 
+                              ? message.response.processed_response 
+                              : message.response}
+                          </p>
                         </div>
                       )}
                     </>
@@ -510,7 +657,6 @@ const App = () => {
           {/* Instructions */}
           <div className="instructions">
             <p>Click a button to start recording. Speak clearly and click the same button to stop.</p>
-          
           </div>
         </div>
       </div>
