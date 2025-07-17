@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Mic, MicOff, Send, Users, Wifi, WifiOff } from 'lucide-react';
+import { Mic, Send, Users, Wifi, WifiOff } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import './App.css';
 
@@ -420,7 +420,8 @@ const App = () => {
         body: JSON.stringify({
           text: transcribedText,
           buttonType: buttonType,
-          environment: 'general conversation'
+          environment: 'general conversation',
+          user: userName
         })
       });
 

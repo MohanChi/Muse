@@ -3,6 +3,8 @@ from flask_cors import CORS
 from openai import OpenAI
 import os
 from dotenv import load_dotenv
+import logging
+from datetime import datetime
 
 # Load environment variables
 load_dotenv()
@@ -16,6 +18,31 @@ if not api_key:
     raise ValueError("OPENAI_API_KEY environment variable is required. Please add it to your .env file")
 
 client = OpenAI(api_key=api_key)
+
+def setup_logging():
+    if not os.path.exists('logs'):
+        os.makedirs('logs')
+    
+    start_time = datetime.now().strftime('%Y%m%d_%H%M%S')
+    log_filename = f'logs/muse_session_{start_time}.log'
+
+    logger = logging.getLogger('MUSE')
+    logger.setLevel(logging.INFO)
+
+    logger.handlers = []
+    
+    file_handler = logging.FileHandler(log_filename)
+    file_handler.setLevel(logging.INFO)
+    file_handler.setFormatter(logging.Formatter('%(asctime)s - %(message)s'))
+    logger.addHandler(file_handler)
+    
+    logging.getLogger('werkzeug').setLevel(logging.ERROR)  # Flask debug messages
+    logging.getLogger('httpx').setLevel(logging.ERROR)    # OpenAI HTTP requests
+    logging.getLogger('openai').setLevel(logging.ERROR)   # OpenAI library logs
+    
+    return logger
+
+logger = setup_logging()
 
 def add_punctuation_to_speech(raw_speech):
     """
@@ -302,8 +329,16 @@ def process_speech():
         raw_transcribed_text = data.get('text', '')
         button_type = data.get('buttonType', 'A')
         environment_text = data.get('environment', 'general conversation')
+        user_name = data.get('user', 'Unknown') 
         
         print(f"Processing: Button {button_type}, Raw Text: '{raw_transcribed_text}', Environment: '{environment_text}'")
+        
+        button_names = {
+            'A': 'Speech Rephrasing',
+            'B': 'Speech Simplification', 
+            'C': 'Cross-Cultural Enhancement'
+        }
+        button_name = button_names.get(button_type, f'Button {button_type}')
         
         if not raw_transcribed_text:
             print("No text provided")
@@ -313,7 +348,9 @@ def process_speech():
         print("Step 1: Adding punctuation to raw speech...")
         punctuated_text = add_punctuation_to_speech(raw_transcribed_text)
         print(f"Punctuated text: '{punctuated_text}'")
-        
+
+        logger.info(f"[INPUT] USER [{user_name}] - {button_name}: '{punctuated_text}' (Environment: {environment_text})")
+
         # STEP 2: Process with the appropriate treatment using punctuated text
         if button_type == 'A':
             print("Step 2: Processing ESL Speech Rephrasing with OpenAI...")
@@ -336,7 +373,9 @@ def process_speech():
         
         print(f"Successfully processed {response_type}")
         print(f"Response length: {len(response)} characters")
-        
+
+        logger.info(f"[OUTPUT] SYSTEM RESPONSE to [{user_name}] - {button_name}: {response}")
+
         return jsonify({
             "success": True,
             "original_raw_text": raw_transcribed_text,
@@ -433,20 +472,20 @@ def punctuation_only():
         return jsonify({"error": f"Punctuation test failed: {str(e)}"}), 500
 
 if __name__ == '__main__':
-    print("🚀 Starting Enhanced MUSE API Server with OpenAI...")
-    print("   Available endpoints:")
-    print("   GET  /health - Health check")
-    print("   POST /process-speech - Process transcribed speech (with punctuation correction)")
-    print("   POST /test-buttons - Test all button functions")
-    print("   POST /punctuation-only - Test punctuation correction only")
-    print("\n🔧 Processing Flow:")
-    print("   Step 1: Raw Speech → GPT Punctuation Correction")
-    print("   Step 2: Punctuated Text → Treatment (A/B/C)")
-    print("\n📝 Button Functions:")
-    print("   A - ESL Speech Rephrasing")
-    print("   B - Speech Simplification")
-    print("   C - Cross-Cultural Communication")
-    print(f"\n⚡ Powered by OpenAI GPT-4o")
-    print(f"🌐 Server running on: http://localhost:5001")
+    # print("Starting Enhanced MUSE API Server with OpenAI...")
+    # print("   Available endpoints:")
+    # print("   GET  /health - Health check")
+    # print("   POST /process-speech - Process transcribed speech (with punctuation correction)")
+    # print("   POST /test-buttons - Test all button functions")
+    # print("   POST /punctuation-only - Test punctuation correction only")
+    # print("\n🔧 Processing Flow:")
+    # print("   Step 1: Raw Speech → GPT Punctuation Correction")
+    # print("   Step 2: Punctuated Text → Treatment (A/B/C)")
+    # print("\n📝 Button Functions:")
+    # print("   A - ESL Speech Rephrasing")
+    # print("   B - Speech Simplification")
+    # print("   C - Cross-Cultural Communication")
+    # print(f"\n⚡ Powered by OpenAI GPT-4o")
+    print(f"Server running on: http://localhost:5001")
     
     app.run(host='0.0.0.0', port=5001, debug=True)
