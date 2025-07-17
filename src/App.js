@@ -634,8 +634,8 @@ const App = () => {
               className={getButtonClass('A')}
               disabled={(isRecording && isRecording !== 'A') || isTranscribing || !isConnected}
             >
-              {isRecording === 'A' ? <MicOff className="icon-sm" /> : <Mic className="icon-sm" />}
-              Button A
+              {isRecording === 'A' ? <Mic className="icon-sm" /> : <Mic className="icon-sm" />}
+              Speech Rephrasing
             </button>
             
             <button
@@ -643,8 +643,8 @@ const App = () => {
               className={getButtonClass('B')}
               disabled={(isRecording && isRecording !== 'B') || isTranscribing || !isConnected}
             >
-              {isRecording === 'B' ? <MicOff className="icon-sm" /> : <Mic className="icon-sm" />}
-              Button B
+              {isRecording === 'B' ? <Mic className="icon-sm" /> : <Mic className="icon-sm" />}
+              Speech Simplification
             </button>
             
             <button
@@ -652,8 +652,8 @@ const App = () => {
               className={getButtonClass('C')}
               disabled={(isRecording && isRecording !== 'C') || isTranscribing || !isConnected}
             >
-              {isRecording === 'C' ? <MicOff className="icon-sm" /> : <Mic className="icon-sm" />}
-              Button C
+              {isRecording === 'C' ? <Mic className="icon-sm" /> : <Mic className="icon-sm" />}
+              Cross-Cultural Enhancement
             </button>
           </div>
 
