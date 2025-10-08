@@ -180,21 +180,24 @@ html, body, #root {
   font-weight: 500;
 }
 
-/* FIXED MAIN CONTENT AREA */
 .chat-main {
   position: fixed;
-  top: 60px; /* Below header */
+  top: 60px; /* below header */
   left: 0;
   right: 0;
-  bottom: 120px; /* Above button area */
+  bottom: 120px; /* default height for bottom bar */
   max-width: 64rem;
   margin: 0 auto;
   padding: 1.5rem;
   display: flex;
   flex-direction: column;
+  transition: bottom 0.3s ease; /* smooth resizing */
 }
 
-/* FIXED CHATBOX */
+.chat-container.has-b-input .chat-main {
+  bottom: 220px; /* give more room for the textarea */
+}
+
 .chatbox {
   flex: 1;
   background: white;
@@ -392,7 +395,6 @@ html, body, #root {
   color: #1e3a8a;
 }
 
-/* FIXED BOTTOM CONTROLS AREA */
 .bottom-controls {
   position: fixed;
   bottom: 0;
@@ -402,7 +404,13 @@ html, body, #root {
   border-top: 1px solid #e5e7eb;
   padding: 1rem 1.5rem;
   z-index: 1000;
-  height: 120px; /* Fixed bottom area height */
+  height: auto;              /* allow flexible height */
+  min-height: 120px;
+  transition: min-height 0.3s ease;
+}
+
+.chat-container.has-b-input .bottom-controls {
+  min-height: 220px;
 }
 
 .bottom-content {
@@ -604,4 +612,33 @@ html, body, #root {
 
 .markdown-body li {
   margin-bottom: 0.25em;
+}
+
+.b-input-row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  margin-top: 0.75rem;
+}
+
+.b-input-textarea {
+  flex: 1;
+  resize: vertical;
+  max-height: 35vh;
+  width: 100%;
+  padding: 0.6rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid var(--border, #ddd);
+  font-size: 0.95rem;
+  box-sizing: border-box;
+}
+
+.b-input-send {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.6rem 0.9rem;
+  border-radius: 10px;
+  border: none;
+  cursor: pointer;
 }

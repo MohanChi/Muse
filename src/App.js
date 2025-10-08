@@ -13,42 +13,41 @@ const App = () => {
   const [socket, setSocket] = useState(null);
   const [isConnected, setIsConnected] = useState(false);
   const [onlineUsers, setOnlineUsers] = useState([]);
-  const recordedTranscriptRef = useRef(''); // ✅ changed from useState to useRef
+  const recordedTranscriptRef = useRef('');
   const [shouldKeepRecording, setShouldKeepRecording] = useState(false);
   const [recognitionRestartCount, setRecognitionRestartCount] = useState(0);
   const chatboxRef = useRef(null);
+
+  // NEW: state for Button B text input
+  const [isBInputOpen, setIsBInputOpen] = useState(false);
+  const [bInput, setBInput] = useState('');
 
   // Initialize speech recognition
   useEffect(() => {
     if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
       const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
       const recognitionInstance = new SpeechRecognition();
-
-      recognitionInstance.continuous = true; // Keep listening until manually stopped
-      recognitionInstance.interimResults = true; // Get interim results
+      recognitionInstance.continuous = true;
+      recognitionInstance.interimResults = true;
       recognitionInstance.lang = 'en-US';
-
       setRecognition(recognitionInstance);
     } else {
       console.warn('Speech recognition not supported in this browser');
     }
   }, []);
 
-  // Initialize WebSocket connection when user joins chat
+  // Initialize WebSocket when user joins chat
   useEffect(() => {
     if (currentPage === 'chat' && userName && !socket) {
       initWebSocket();
     }
-
     return () => {
-      if (socket) {
-        socket.close();
-      }
+      if (socket) socket.close();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentPage, userName]);
 
-  // Auto-scroll chatbox to bottom when new messages arrive
+  // Auto-scroll chatbox
   useEffect(() => {
     if (chatboxRef.current) {
       chatboxRef.current.scrollTop = chatboxRef.current.scrollHeight;
@@ -56,32 +55,18 @@ const App = () => {
   }, [messages]);
 
   const getWebSocketURL = () => {
-    // Check if we're running locally or on Cloudflare
     const host = window.location.hostname;
-
-    if (host === 'muse.momochi.me') {
-      // Production - use secure WebSocket subdomain via HTTPS
-      return 'wss://muse-ws.momochi.me';
-    } else if (host === 'localhost' || host === '127.0.0.1') {
-      // Local development
-      return 'ws://localhost:8080';
-    } else {
-      // Local network (IP address)
-      return `ws://${host}:8080`;
-    }
+    if (host === 'muse.momochi.me') return 'wss://muse-ws.momochi.me';
+    if (host === 'localhost' || host === '127.0.0.1') return 'ws://localhost:8080';
+    return `ws://${host}:8080`;
   };
 
   const initWebSocket = () => {
     const wsURL = getWebSocketURL();
-    console.log('Connecting to WebSocket:', wsURL);
-
     const ws = new WebSocket(wsURL);
 
     ws.onopen = () => {
-      console.log('Connected to WebSocket server');
       setIsConnected(true);
-
-      // Send user join message
       ws.send(JSON.stringify({
         type: 'user_join',
         user: userName,
@@ -92,21 +77,14 @@ const App = () => {
     ws.onmessage = (event) => {
       try {
         const data = JSON.parse(event.data);
-        console.log('Received WebSocket message:', data);
-
         switch (data.type) {
           case 'message':
-            // Add new message from other users
             setMessages(prev => [...prev, data.message]);
             break;
-
           case 'user_list':
-            // Update online users list
             setOnlineUsers(data.users);
             break;
-
-          case 'user_joined':
-            // Show user joined notification
+          case 'user_joined': {
             const joinMessage = {
               id: `join_${Date.now()}`,
               user: 'System',
@@ -116,9 +94,8 @@ const App = () => {
             };
             setMessages(prev => [...prev, joinMessage]);
             break;
-
-          case 'user_left':
-            // Show user left notification
+          }
+          case 'user_left': {
             const leftMessage = {
               id: `left_${Date.now()}`,
               user: 'System',
@@ -128,9 +105,9 @@ const App = () => {
             };
             setMessages(prev => [...prev, leftMessage]);
             break;
-
+          }
           default:
-            console.log('Unknown message type:', data.type);
+            // no-op
         }
       } catch (error) {
         console.error('Error parsing WebSocket message:', error);
@@ -138,16 +115,10 @@ const App = () => {
     };
 
     ws.onclose = () => {
-      console.log('WebSocket connection closed');
       setIsConnected(false);
       setSocket(null);
-
-      // Try to reconnect after 3 seconds
       setTimeout(() => {
-        if (currentPage === 'chat') {
-          console.log('Attempting to reconnect...');
-          initWebSocket();
-        }
+        if (currentPage === 'chat') initWebSocket();
       }, 3000);
     };
 
@@ -161,15 +132,12 @@ const App = () => {
 
   const handleLogin = (e) => {
     if (e) e.preventDefault();
-    if (userName.trim()) {
-      setCurrentPage('chat');
-    }
+    if (userName.trim()) setCurrentPage('chat');
   };
 
   const startRecording = async (buttonType) => {
     try {
       await navigator.mediaDevices.getUserMedia({ audio: true });
-
       const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
       const recognitionInstance = new SpeechRecognition();
       recognitionInstance.continuous = true;
@@ -245,30 +213,20 @@ const App = () => {
     }
   };
 
-
-
   const processTranscribedText = async (transcribedText, buttonType) => {
     setIsTranscribing(true);
-
     try {
       const backendResponse = await sendToBackend(transcribedText, buttonType);
 
-      // Extract punctuated text from backend response if available
-      let displayText = transcribedText; // fallback to original
-      let punctuatedText = transcribedText; // fallback to original
+      let displayText = transcribedText;
+      let punctuatedText = transcribedText;
       let processedResponse = backendResponse;
 
-      console.log('Backend response:', backendResponse); // Debug log
-
       if (backendResponse && typeof backendResponse === 'object') {
-        // Check if we have punctuated_text in the response
         if (backendResponse.punctuated_text) {
           punctuatedText = backendResponse.punctuated_text;
-          displayText = punctuatedText; // Use punctuated version for display
-          console.log('Using punctuated text:', punctuatedText); // Debug log
+          displayText = punctuatedText;
         }
-
-        // Extract the actual response text
         if (backendResponse.processed_response) {
           processedResponse = backendResponse.processed_response;
         }
@@ -277,47 +235,36 @@ const App = () => {
       const newMessage = {
         id: Date.now(),
         user: userName,
-        text: displayText, // This will show the punctuated version
-        rawText: transcribedText, // Keep original for reference
+        text: displayText,
+        rawText: transcribedText,
         punctuatedText: punctuatedText,
         response: processedResponse,
         timestamp: new Date().toLocaleTimeString(),
         buttonType: buttonType
       };
 
-      console.log('New message object:', newMessage); // Debug log
-
       setMessages(prev => [...prev, newMessage]);
 
       if (socket && isConnected) {
-        socket.send(JSON.stringify({
-          type: 'message',
-          message: newMessage
-        }));
+        socket.send(JSON.stringify({ type: 'message', message: newMessage }));
       }
 
     } catch (error) {
       console.error('Error in processTranscribedText:', error);
-
-      // Fallback message in case of error
       const errorMessage = {
         id: Date.now(),
         user: userName,
         text: transcribedText,
         rawText: transcribedText,
         punctuatedText: transcribedText,
-        response: 'Error processing speech. Please try again.',
+        response: 'Error processing input. Please try again.',
         timestamp: new Date().toLocaleTimeString(),
         buttonType: buttonType
       };
 
       setMessages(prev => [...prev, errorMessage]);
-
       if (socket && isConnected) {
-        socket.send(JSON.stringify({
-          type: 'message',
-          message: errorMessage
-        }));
+        socket.send(JSON.stringify({ type: 'message', message: errorMessage }));
       }
     } finally {
       setIsTranscribing(false);
@@ -328,7 +275,6 @@ const App = () => {
     try {
       const host = window.location.hostname;
       let apiUrl;
-
       if (host === 'muse.momochi.me') {
         apiUrl = 'https://muse-api.momochi.me/process-speech';
       } else if (host === 'localhost' || host === '127.0.0.1') {
@@ -337,14 +283,9 @@ const App = () => {
         apiUrl = `http://${host}:5001/process-speech`;
       }
 
-      console.log('Sending request to:', apiUrl); // Debug log
-      console.log('Request payload:', { text: transcribedText, buttonType, environment: 'general conversation' }); // Debug log
-
       const response = await fetch(apiUrl, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           text: transcribedText,
           buttonType: buttonType,
@@ -359,45 +300,47 @@ const App = () => {
       }
 
       const data = await response.json();
-      console.log('Raw API response:', data); // Debug log
-
-      if (data.success) {
-        // Return the full data object so we can access punctuated_text
-        return data;
-      } else {
-        throw new Error(data.error || 'API processing failed');
-      }
+      if (data.success) return data;
+      throw new Error(data.error || 'API processing failed');
 
     } catch (error) {
       console.error('Backend API error:', error);
-
       const fallbackResponses = {
-        'A': `ESL Rephrasing (API Unreachable): Cannot connect to AI server. Your message "${transcribedText}" was received but couldn't be processed.`,
-        'B': `Speech Simplification (API Unreachable): Cannot reach the AI server. Your message "${transcribedText}" needs the AI service.`,
-        'C': `Cross-Cultural Communication (API Unreachable): Cannot connect to AI processing. Your message "${transcribedText}" would be analyzed if the API was reachable.`
+        'A': `ESL Rephrasing (API Unreachable): Cannot connect. Your message "${transcribedText}" was received but couldn't be processed.`,
+        'B': `Text Simplification (API Unreachable): Cannot reach AI server. Your message "${transcribedText}" needs the AI service.`,
+        'C': `Cross-Cultural Enhancement (API Unreachable): Cannot connect to AI processing. Your message "${transcribedText}" would be analyzed if reachable.`
       };
-
       return fallbackResponses[buttonType] || 'Service temporarily unavailable. Please try again later.';
     }
   };
 
+  // UPDATED: handle clicks; B opens text input instead of recording
   const handleButtonClick = (buttonType) => {
+    if (buttonType === 'B') {
+      // Toggle the input UI; make sure no recording is active
+      if (isRecording) {
+        setShouldKeepRecording(false);
+        try { recognition?.stop(); } catch {}
+        setIsRecording(null);
+      }
+      setIsTranscribing(false);
+      setIsBInputOpen(prev => !prev);
+      return;
+    }
+
+    // A/C keep the original record/stop behavior
     if (isRecording === buttonType) {
-      // User clicked the same button - stop recording
       stopRecording(buttonType);
     } else if (!isRecording && !isTranscribing) {
-      // Start recording
       startRecording(buttonType);
     }
   };
 
   const getButtonClass = (buttonType) => {
     let baseClass = 'control-button';
-
-    if (isRecording === buttonType) {
+    if (isRecording === buttonType && buttonType !== 'B') {
       return `${baseClass} recording-button`;
     }
-
     return `${baseClass} button-${buttonType.toLowerCase()}`;
   };
 
@@ -406,9 +349,25 @@ const App = () => {
       return `Recording for Button ${isRecording}... Click the button again to stop.`;
     }
     if (isTranscribing) {
-      return 'Processing your speech... Please wait.';
+      return 'Processing your input... Please wait.';
     }
     return '';
+  };
+
+  // NEW: submit typed text for Button B
+  const submitBInput = async () => {
+    const text = bInput.trim();
+    if (!text) return;
+    setIsBInputOpen(false);
+    setBInput('');
+    await processTranscribedText(text, 'B');
+  };
+
+  const handleBKeyDown = (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      submitBInput();
+    }
   };
 
   if (currentPage === 'login') {
@@ -437,10 +396,7 @@ const App = () => {
               />
             </div>
 
-            <button
-              onClick={handleLogin}
-              className="login-button"
-            >
+            <button onClick={handleLogin} className="login-button">
               Join the Discussion
             </button>
           </div>
@@ -450,7 +406,7 @@ const App = () => {
   }
 
   return (
-    <div className="chat-container">
+    <div className={`chat-container ${isBInputOpen ? 'has-b-input' : ''}`}>
       {/* Header */}
       <div className="chat-header">
         <div className="header-content">
@@ -488,7 +444,7 @@ const App = () => {
             <div className="empty-chat">
               <div>
                 <Send className="empty-icon" />
-                <p>Start the discussion by recording a message!</p>
+                <p>Start the discussion by recording (A or C) or typing with Button B!</p>
                 <p style={{ fontSize: '0.875rem', marginTop: '0.5rem', opacity: 0.7 }}>
                   Note: Speech recognition works best in Chrome and Edge browsers
                 </p>
@@ -497,7 +453,10 @@ const App = () => {
           ) : (
             <div className="messages-container">
               {messages.map((message) => (
-                <div key={message.id} className={`message ${message.isSystemMessage ? 'system-message' : ''} ${message.user === userName ? 'own-message' : 'other-message'}`}>
+                <div
+                  key={message.id}
+                  className={`message ${message.isSystemMessage ? 'system-message' : ''} ${message.user === userName ? 'own-message' : 'other-message'}`}
+                >
                   {message.isSystemMessage ? (
                     <div className="system-message-content">
                       <span className="system-text">{message.text}</span>
@@ -515,13 +474,11 @@ const App = () => {
                         <span className="message-timestamp">{message.timestamp}</span>
                       </div>
 
-                      {/* User's transcribed speech */}
                       <div className="user-message">
                         <p className="message-label">{message.user === userName ? 'You said:' : `${message.user} said:`}</p>
                         <p className="message-text">"{message.text}"</p>
                       </div>
 
-                      {/* Backend response */}
                       {message.response && (
                         <div className="message-response">
                           <p className="response-label">MUSE Response:</p>
@@ -546,13 +503,10 @@ const App = () => {
       {/* Fixed Bottom Controls */}
       <div className="bottom-controls">
         <div className="bottom-content">
-          {/* Recording/Processing Status */}
           {(isRecording || isTranscribing) && (
             <div className={`recording-status ${isTranscribing ? 'processing-status' : ''}`}>
               <div className={`recording-dot ${isTranscribing ? 'processing-dot' : ''}`}></div>
-              <span className="recording-text">
-                {getRecordingStatus()}
-              </span>
+              <span className="recording-text">{getRecordingStatus()}</span>
             </div>
           )}
 
@@ -562,33 +516,62 @@ const App = () => {
               onClick={() => handleButtonClick('A')}
               className={getButtonClass('A')}
               disabled={(isRecording && isRecording !== 'A') || isTranscribing || !isConnected}
+              title="Record speech for rephrasing"
             >
-              {isRecording === 'A' ? <Mic className="icon-sm" /> : <Mic className="icon-sm" />}
+              <Mic className="icon-sm" />
               Speech Rephrasing
             </button>
 
             <button
               onClick={() => handleButtonClick('B')}
               className={getButtonClass('B')}
-              disabled={(isRecording && isRecording !== 'B') || isTranscribing || !isConnected}
+              disabled={isTranscribing || !isConnected}
+              title="Type text to simplify"
             >
-              {isRecording === 'B' ? <Mic className="icon-sm" /> : <Mic className="icon-sm" />}
-              Speech Simplification
+              <Send className="icon-sm" />
+              Text Simplification
             </button>
 
             <button
               onClick={() => handleButtonClick('C')}
               className={getButtonClass('C')}
               disabled={(isRecording && isRecording !== 'C') || isTranscribing || !isConnected}
+              title="Record speech for cross-cultural enhancement"
             >
-              {isRecording === 'C' ? <Mic className="icon-sm" /> : <Mic className="icon-sm" />}
+              <Mic className="icon-sm" />
               Cross-Cultural Enhancement
             </button>
           </div>
 
+          {/* NEW: Inline input for Button B */}
+          {isBInputOpen && (
+            <div className="b-input-row">
+              <textarea
+                className="b-input-textarea"
+                placeholder="Type your text here for simplification..."
+                value={bInput}
+                onChange={(e) => setBInput(e.target.value)}
+                onKeyDown={handleBKeyDown}
+                rows={3}
+                autoFocus
+              />
+              <button
+                className="b-input-send"
+                onClick={submitBInput}
+                disabled={!bInput.trim() || isTranscribing || !isConnected}
+              >
+                <Send className="icon-sm" />
+                Send
+              </button>
+            </div>
+          )}
+
           {/* Instructions */}
           <div className="instructions">
-            <p>Click a button to start recording. Speak clearly and click the same button to stop.</p>
+            <p>
+              Click A or C to start/stop recording speech. For B, click once to open the input,
+              type your text, then press <strong>Send</strong> or <strong>Enter</strong>.
+            </p>
           </div>
         </div>
       </div>
